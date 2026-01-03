@@ -1,8 +1,14 @@
 require("dotenv").config();
 console.log("🚀 Bot file started");
 
-const { Client, GatewayIntentBits } = require("discord.js");
+const { Client, GatewayIntentBits, EmbedBuilder } = require("discord.js");
 const cron = require("node-cron");
+
+// ⬇️ LOAD VERSES
+const verses = require("./verses");
+
+// 🧠 memory so verses don’t repeat
+let unusedVerses = [...verses];
 
 const client = new Client({
   intents: [
@@ -12,37 +18,63 @@ const client = new Client({
   ]
 });
 
+// 🔁 CHANNEL ID
 const VERSE_CHANNEL_ID = "1455463075590180997";
 
-const verses = [
-  "John 3:16 — For God so loved the world...",
-  "Psalm 23:1 — The Lord is my shepherd; I shall not want.",
-  "Philippians 4:13 — I can do all things through Christ.",
-  "Proverbs 3:5 — Trust in the Lord with all your heart.",
-  "Romans 8:28 — All things work together for good."
-];
+// 📖 GET RANDOM VERSE (NO REPEATS)
+function getRandomVerse() {
+  if (unusedVerses.length === 0) {
+    unusedVerses = [...verses]; // reset once all used
+  }
 
-// ✅ COMMAND HANDLER
-client.on("messageCreate", (message) => {
+  const index = Math.floor(Math.random() * unusedVerses.length);
+  return unusedVerses.splice(index, 1)[0];
+}
+
+// 🧾 !verse COMMAND
+client.on("messageCreate", async (message) => {
   if (message.author.bot) return;
+  if (message.content !== "!verse") return;
 
-  if (message.content === "!verse") {
-    const verse = verses[Math.floor(Math.random() * verses.length)];
-    message.channel.send(`📖 **Verse of the Day**\n\n${verse}`);
+  const verse = getRandomVerse();
+
+  const embed = new EmbedBuilder()
+    .setTitle("📖 Verse of the Day")
+    .setDescription(verse)
+    .setColor(0xD4AF37) // gold
+    .setFooter({ text: "Bible Bot" });
+
+  message.channel.send({ embeds: [embed] });
+});
+
+// ⏰ DAILY VERSE (9 AM)
+cron.schedule("0 9 * * *", async () => {
+  try {
+    const channel = await client.channels.fetch(VERSE_CHANNEL_ID);
+    if (!channel) return;
+
+    const verse = getRandomVerse();
+
+    const embed = new EmbedBuilder()
+      .setTitle("📖 Verse of the Day")
+      .setDescription(verse)
+      .setColor(0xD4AF37)
+      .setFooter({ text: "Bible Bot" });
+
+    channel.send({ embeds: [embed] });
+  } catch (err) {
+    console.error("Daily verse error:", err.message);
   }
 });
 
-// ⏰ Daily verse at 9 AM
-cron.schedule("0 9 * * *", async () => {
-  const channel = await client.channels.fetch(VERSE_CHANNEL_ID);
-  if (!channel) return;
-
-  const verse = verses[Math.floor(Math.random() * verses.length)];
-  channel.send(`📖 **Verse of the Day**\n\n${verse}`);
-});
-
+// ✅ READY
 client.once("ready", () => {
   console.log(`✅ Logged in as ${client.user.tag}`);
 });
 
+// 🔑 LOGIN
 client.login(process.env.DISCORD_TOKEN);
+
+
+
+
